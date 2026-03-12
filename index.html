@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Registro financiero (offline)</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#111111" />
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Dexie (IndexedDB) -->
+  <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
+
+  <!-- SheetJS (community) para exportar Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">RF</div>
+      <div>
+        <div class="title">Registro financiero</div>
+        <div class="subtitle">Offline · Sin servidores · En este dispositivo</div>
+      </div>
+    </div>
+
+    <div class="profileBox">
+      <label class="label">Perfil</label>
+      <select id="profileSelect" class="select"></select>
+      <button id="btnNewProfile" class="btn btnSecondary" type="button">+ Crear</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="tab-registrar" type="button">Registrar</button>
+    <button class="tab" data-tab="tab-ver" type="button">Ver registros</button>
+    <button class="tab" data-tab="tab-exportar" type="button">Exportar / Importar</button>
+    <button class="tab" data-tab="tab-ajustes" type="button">Ajustes</button>
+  </nav>
+
+  <main class="container">
+    <!-- ====== Registrar ====== -->
+    <section id="tab-registrar" class="panel active">
+      <h2>Registrar movimiento</h2>
+
+      <form id="movementForm" class="card formGrid">
+        <div class="field">
+          <label class="label" for="fecha">Fecha</label>
+          <input id="fecha" class="input" type="date" required />
+        </div>
+
+        <div class="field">
+          <label class="label" for="tipo">Tipo</label>
+          <select id="tipo" class="select" required>
+            <option value="" selected disabled>Selecciona…</option>
+            <option value="Ahorro">Ahorro</option>
+            <option value="Ingreso">Ingreso</option>
+            <option value="Gasto">Gasto</option>
+          </select>
+        </div>
+
+        <div class="field" id="groupIngreso" hidden>
+          <label class="label" for="ingresoGrupo">Ingreso</label>
+          <select id="ingresoGrupo" class="select">
+            <option value="" selected disabled>Selecciona…</option>
+            <option value="Fijo">Fijo</option>
+            <option value="Variable">Variable</option>
+          </select>
+        </div>
+
+        <div class="field" id="groupGasto" hidden>
+          <label class="label" for="gastoGrupo">Gasto</label>
+          <select id="gastoGrupo" class="select">
+            <option value="" selected disabled>Selecciona…</option>
+            <option value="Fijo">Fijo</option>
+            <option value="Variable">Variable</option>
+          </select>
+        </div>
+
+        <div class="field" id="groupMetodoPago" hidden>
+          <label class="label" for="metodoPago">Método de pago</label>
+          <select id="metodoPago" class="select">
+            <option value="" selected disabled>Selecciona…</option>
+            <option value="Efectivo">Efectivo</option>
+            <option value="Tarjeta">Tarjeta</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="categoria">Categoría</label>
+          <select id="categoria" class="select" required>
+            <option value="" selected disabled>Selecciona primero el Tipo…</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="subcategoria">Subcategoría</label>
+          <select id="subcategoria" class="select" required>
+            <option value="" selected disabled>Selecciona una Categoría…</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="monto">Monto</label>
+          <input id="monto" class="input" type="number" step="0.01" min="0.01" placeholder="Ej: 120.50" required />
+        </div>
+
+        <div class="field fieldFull">
+          <label class="label" for="detalle">Detalle (opcional)</label>
+          <input id="detalle" class="input" type="text" maxlength="120" placeholder="Ej: Supermercado, Recibo, etc." />
+        </div>
+
+        <div class="actions fieldFull">
+          <button id="btnGuardar" class="btn btnPrimary" type="submit">Guardar</button>
+          <button id="btnLimpiar" class="btn btnSecondary" type="button">Limpiar</button>
+          <span id="msg" class="msg" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- ====== Ver registros ====== -->
+    <section id="tab-ver" class="panel">
+      <h2>Ver registros</h2>
+
+      <div class="card">
+        <div class="filters">
+          <div class="field">
+            <label class="label" for="fDesde">Desde</label>
+            <input id="fDesde" class="input" type="date" />
+          </div>
+          <div class="field">
+            <label class="label" for="fHasta">Hasta</label>
+            <input id="fHasta" class="input" type="date" />
+          </div>
+          <div class="field">
+            <label class="label" for="fTexto">Buscar</label>
+            <input id="fTexto" class="input" type="text" placeholder="Tipo, categoría, detalle…" />
+          </div>
+          <div class="field">
+            <label class="label" for="btnFiltrar">&nbsp;</label>
+            <button id="btnFiltrar" class="btn btnSecondary" type="button">Aplicar</button>
+          </div>
+        </div>
+
+        <div class="tableWrap">
+          <table class="table" id="tableReg">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th>Categoría</th>
+                <th>Subcategoría</th>
+                <th>Método</th>
+                <th class="right">Monto</th>
+                <th>Detalle</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tbodyReg"></tbody>
+          </table>
+        </div>
+
+        <div class="tableFooter">
+          <div id="countReg" class="muted"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====== Exportar / Importar ====== -->
+    <section id="tab-exportar" class="panel">
+      <h2>Exportar / Importar</h2>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>Exportar Excel (.xlsx)</h3>
+          <p class="muted">Columnas: Fecha, Tipo, Categoría, Subcategoría, MétodoPago, Monto, Detalle</p>
+
+          <div class="filters">
+            <div class="field">
+              <label class="label" for="xDesde">Desde</label>
+              <input id="xDesde" class="input" type="date" />
+            </div>
+            <div class="field">
+              <label class="label" for="xHasta">Hasta</label>
+              <input id="xHasta" class="input" type="date" />
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="btnExcelTodo" class="btn btnPrimary" type="button">Exportar TODO</button>
+            <button id="btnExcelRango" class="btn btnSecondary" type="button">Exportar por rango</button>
+            <span id="msgExcel" class="msg"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Backup completo (JSON)</h3>
+          <p class="muted">Sirve para migrar a otro equipo o restaurar luego.</p>
+
+          <div class="actions">
+            <button id="btnBackup" class="btn btnPrimary" type="button">Exportar backup</button>
+
+            <label class="btn btnSecondary fileBtn" for="fileRestore">Importar backup</label>
+            <input id="fileRestore" type="file" accept="application/json" hidden />
+
+            <span id="msgBackup" class="msg"></span>
+          </div>
+
+          <div class="warn">
+            <strong>Importante:</strong> al importar, puedes elegir <em>fusionar</em> o <em>sobrescribir</em>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====== Ajustes ====== -->
+    <section id="tab-ajustes" class="panel">
+      <h2>Ajustes</h2>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>Perfiles locales</h3>
+          <p class="muted">Ej: “Yo”, “Novia”. Cada perfil guarda sus registros separados.</p>
+
+          <div class="actions">
+            <button id="btnRenameProfile" class="btn btnSecondary" type="button">Renombrar perfil actual</button>
+            <button id="btnDeleteProfile" class="btn btnDanger" type="button">Eliminar perfil actual</button>
+          </div>
+
+          <div class="warn">
+            <strong>Tip:</strong> exporta backup antes de borrar/eliminar perfiles.
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Datos</h3>
+          <p class="muted">Operaciones locales en este dispositivo.</p>
+
+          <div class="actions">
+            <button id="btnBorrarDatos" class="btn btnDanger" type="button">Borrar TODOS los datos del perfil</button>
+          </div>
+
+          <div class="warn">
+            <strong>Advertencia:</strong> esta acción no se puede deshacer.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer muted">
+    Hecho para uso offline · Datos en IndexedDB (Dexie) · Export Excel (SheetJS)
+  </footer>
+
+  <!-- JS de la app (local) -->
+  <script src="app.js"></script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js");
+    });
+  }
+</script>
+</body>
+</html>
